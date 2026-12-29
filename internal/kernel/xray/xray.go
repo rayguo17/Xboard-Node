@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -571,8 +572,14 @@ func toMemoryUser(proto string, nc *model.NodeSpec, u model.UserSpec) (*protocol
 
 	case "shadowsocks":
 		if strings.HasPrefix(nc.Cipher, "2022-blake3-") {
-			// 2022-blake3 multi-user mode
-			mu.Account = &ss2022.MemoryAccount{Key: u.UUID}
+			// 2022-blake3 multi-user mode.
+			// upstream xray-core >= 26.11: MemoryAccount.Key is raw []byte
+			// (Account.AsAccount base64-decodes the key string, falling back to raw bytes).
+			keyRaw, derr := base64.StdEncoding.DecodeString(u.UUID)
+			if derr != nil {
+				keyRaw = []byte(u.UUID)
+			}
+			mu.Account = &ss2022.MemoryAccount{Key: keyRaw}
 		} else {
 			// Traditional SS — build via getCipher path
 			ct := parseCipherType(nc.Cipher)
@@ -601,8 +608,7 @@ func parseCipherType(cipher string) shadowsocks.CipherType {
 		return shadowsocks.CipherType_CHACHA20_POLY1305
 	case "xchacha20-ietf-poly1305", "xchacha20-poly1305":
 		return shadowsocks.CipherType_XCHACHA20_POLY1305
-	case "none", "plain":
-		return shadowsocks.CipherType_NONE
+	// upstream xray-core >= 26.11 removed the "none" cipher (CipherType_NONE).
 	default:
 		return shadowsocks.CipherType_AES_256_GCM
 	}
